@@ -386,6 +386,71 @@ async function connectParty(){
     toast('파티장 연결에 실패했습니다. Firebase 설정과 인터넷 연결을 확인해 주세요.');
   }
 }
+const hostCard = document.createElement('section');
+hostCard.className = 'panel';
+hostCard.style.marginTop = '24px';
+hostCard.innerHTML = `
+  <div class="panel-head">
+    <h2><span class="step">03</span> &nbsp;주인공이라면?</h2>
+    <span class="sub">FOR YOU</span>
+  </div>
+  <div class="editor">
+    <p style="margin:0 0 16px;line-height:1.7;color:#526761">
+      오늘의 주인공은 영혼을 만들지 않아도 됩니다.<br>
+      친구들의 축하가 기다리는 파티장으로 바로 입장하세요.
+    </p>
+    <a href="?host=1" class="btn"
+       style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#235755;color:white">
+      🎂 영혼 없이 파티장 입장하기 →
+    </a>
+  </div>`;
+$('editScreen').appendChild(hostCard);
+
+// 주인공이 입장 버튼을 누르면 만들기 화면을 건너뜁니다.
+if (new URLSearchParams(location.search).get('host') === '1') {
+  $('editScreen').hidden = true;
+  $('resultScreen').hidden = false;
+  document.querySelector('.result-layout').hidden = true;
+  $('resultTitle').innerHTML = '생일 파티에 <em>오신 걸 환영합니다!</em>';
+  $('resultSubtitle').textContent = '친구들이 보낸 영혼과 축하 메시지를 만나보세요.';
+
+  const result = $('resultScreen');
+  const room = $('partyRoom');
+  result.insertBefore(room, result.querySelector('.party'));
+  $('openRoom').hidden = true;
+  $('closeRoom').hidden = true;
+  room.hidden = false;
+  drawRoom();
+
+  const status = document.createElement('p');
+  status.textContent = '파티장을 불러오고 있습니다...';
+  document.querySelector('.result-header').appendChild(status);
+  const empty = $('sceneGrid').querySelector('.scene-empty');
+  if (empty) empty.textContent = '파티장에 도착한 영혼들을 불러오고 있습니다.';
+
+  let centered = false;
+  const centerRoom = () => {
+    const viewport = $('ringViewport');
+    viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+    viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2;
+  };
+  requestAnimationFrame(centerRoom);
+
+  new MutationObserver(() => {
+    status.textContent = '파티장 목록을 불러왔습니다.';
+    if (!centered) {
+      requestAnimationFrame(centerRoom);
+      centered = true;
+    }
+  }).observe($('sceneGrid'), { childList: true });
+
+  new MutationObserver(() => {
+    const text = $('toast').textContent;
+    if (text.includes('실패') || text.includes('불러오지 못했습니다')) {
+      status.textContent = '파티장 연결에 문제가 있습니다. 새로고침해 주세요.';
+    }
+  }).observe($('toast'), { childList: true });
+}
 connectParty();
 })();
 
