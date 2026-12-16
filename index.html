@@ -213,7 +213,16 @@ import { getFirestore, doc, setDoc, collection, query, limit, onSnapshot } from 
 
 // Firebase 콘솔의 웹 앱 설정에서 firebaseConfig 객체 전체를 복사하여
 // 아래 빈 객체와 교체합니다. initializeApp 호출은 복사하지 않습니다.
-const firebaseConfig = {};
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyDwViw5UKu7FgEqZdIjusLnvXndcvXvPmI",
+  authDomain: "ghost-party-f3d38.firebaseapp.com",
+  projectId: "ghost-party-f3d38",
+  storageBucket: "ghost-party-f3d38.firebasestorage.app",
+  messagingSenderId: "946712001621",
+  appId: "1:946712001621:web:6cb7799edad2fd72b8a8dc",
+  measurementId: "G-9RBZCENBST"
+};
 
 (function(){'use strict';
 const colors=[{id:'cream',label:'크림',hex:'#fff8e8'},{id:'peach',label:'복숭아',hex:'#ffc3a8'},{id:'mint',label:'민트',hex:'#bce4c9'},{id:'blue',label:'하늘',hex:'#b8dded'},{id:'yellow',label:'레몬',hex:'#ffe38c'},{id:'pink',label:'분홍',hex:'#f5c3d1'}];
