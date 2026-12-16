@@ -717,6 +717,42 @@ connectParty = async function() {
     partyFs=await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js');
     partyAuthSdk=await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js');
     refreshAuthUi();
+    // 기존 birthday 파티의 주인공 이름을 가져옵니다.
+if (activePartyId === 'birthday') {
+  const partyRef = doc(cloudDb, 'parties', activePartyId);
+  const partySnapshot = await partyFs.getDocFromServer(partyRef);
+
+  if (!partySnapshot.exists()) {
+    toast('기존 파티 정보를 찾지 못했습니다.');
+    return;
+  }
+
+  currentPartyData = partySnapshot.data();
+
+  const name = typeof currentPartyData.name === 'string'
+    ? currentPartyData.name.trim()
+    : '';
+
+  if (!name) {
+    toast('파티 주인공의 이름이 비어 있습니다.');
+    return;
+  }
+
+  const title = document.querySelector('.hero h1');
+  const emphasis = document.createElement('em');
+  emphasis.textContent = '영혼은 갈게!';
+
+  title.replaceChildren(
+    document.createTextNode(`${name} 님, 몸은 못 가도,`),
+    document.createElement('br'),
+    emphasis
+  );
+
+  document.querySelector('.stage-subtitle').textContent =
+    `${name} 님의 생일을 축하합니다!`;
+
+  render();
+}
     if(activePartyId !== 'birthday') {
       if(!/^[A-Za-z0-9]{20}$/.test(activePartyId)) {showPartyUnavailable('올바르지 않은 초대 링크입니다.');return;}
       const eventRef=doc(cloudDb,'parties',activePartyId);
