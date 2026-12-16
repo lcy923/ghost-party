@@ -229,6 +229,7 @@ const colors=[{id:'cream',label:'크림',hex:'#fff8e8'},{id:'peach',label:'복�
 const faces=[{id:'smile',label:'방긋'},{id:'happy',label:'활짝'},{id:'shy',label:'수줍'},{id:'cool',label:'쿨'}];
 const hats=[{id:'party',label:'🎉 고깔'},{id:'ribbon',label:'🎀 리본'},{id:'crown',label:'👑 왕관'},{id:'none',label:'없음'}];
 let state={color:'cream',face:'smile',hat:'party'}; const key='ghost-party-list-v1';let memory=[],memoryOnly=false;let currentId=null,lastCompletedId=null,receivedMode=false;let cardBlob=null,cardFile=null,cardTimer=null,cardRevision=0;const $=id=>document.getElementById(id);
+const activePartyId = new URLSearchParams(location.search).get('party') || 'birthday';
 const valid=(o,arr)=>arr.some(x=>x.id===o);const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function clean(x){if(!x||typeof x!=='object')return null;let id=typeof x.id==='string'?x.id.slice(0,80):'';if(!id||!valid(x.color,colors)||!valid(x.face,faces)||!valid(x.hat,hats)||typeof x.name!=='string'||typeof x.msg!=='string')return null;return {id,name:x.name.slice(0,20),msg:x.msg.slice(0,100),color:x.color,face:x.face,hat:x.hat}}
 function ghostSvg(v){const color=colors.find(x=>x.id===v.color)?.hex||colors[0].hex;let face={smile:'<circle cx="76" cy="100" r="4"/><circle cx="124" cy="100" r="4"/><path d="M91 109q9 10 18 0" fill="none" stroke="#253d38" stroke-width="3" stroke-linecap="round"/>',happy:'<path d="M68 100q8 -9 16 0M116 100q8 -9 16 0" fill="none" stroke="#253d38" stroke-width="3.5" stroke-linecap="round"/><path d="M91 109q9 15 18 0Z"/>',shy:'<circle cx="76" cy="100" r="4"/><circle cx="124" cy="100" r="4"/><path d="M94 110q6 4 12 0" fill="none" stroke="#253d38" stroke-width="3" stroke-linecap="round"/><ellipse cx="62" cy="112" rx="7" ry="4" fill="#f59d96"/><ellipse cx="138" cy="112" rx="7" ry="4" fill="#f59d96"/>',cool:'<path d="M62 94h31v13q-15 10-27-2zM107 94h31l-4 11q-12 10-27 2z"/><path d="M93 97h14" stroke="#253d38" stroke-width="4"/><path d="M93 116q9 6 17-2" fill="none" stroke="#253d38" stroke-width="3" stroke-linecap="round"/>'}[v.face];let hat={party:'<path d="M75 44 104 4l24 48Z" fill="#ff754b" stroke="#263b37" stroke-width="3" stroke-linejoin="round"/><path d="m87 28 26 5M81 38l38 8" fill="none" stroke="#fff5ce" stroke-width="3"/><circle cx="104" cy="4" r="5" fill="#ffcb4c" stroke="#263b37" stroke-width="2"/>',ribbon:'<path d="M91 48C67 27 60 48 80 57c-20 8-7 24 12 2l8-6 8 6c19 22 32 6 12-2 20-9 13-30-11-9l-9 4z" fill="#ff7658" stroke="#263b37" stroke-width="3"/><circle cx="100" cy="53" r="6" fill="#ffdb82" stroke="#263b37" stroke-width="3"/>',crown:'<path d="M69 53 64 30l18 10 17-20 18 20 19-10-5 23z" fill="#ffdb70" stroke="#263b37" stroke-width="3" stroke-linejoin="round"/><circle cx="99" cy="45" r="3" fill="#ff7658"/>',none:''}[v.hat];return '<svg viewBox="0 0 200 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="꾸민 영혼"><path d="M49 147V100c0-40 21-65 51-65s51 25 51 65v47c0 15-11 19-20 8-8 12-19 13-30 0-11 13-22 12-30 0-10 11-22 7-22-8Z" fill="'+color+'" stroke="#263b37" stroke-width="3.5" stroke-linejoin="round"/><path d="M49 112q-20-4-21 9M151 112q20-4 21 9" fill="none" stroke="#263b37" stroke-width="3.5" stroke-linecap="round"/><g fill="#263d38">'+face+'</g>'+hat+'</svg>'}
@@ -264,7 +265,7 @@ $('completeCard').addEventListener('click',async()=>{
   btn.disabled=true;btn.textContent='파티장에 저장 중...';
   const v=values();
   try{
-    await setDoc(doc(cloudDb,'parties','birthday','ghosts',cloudUser.uid),{name:v.name,msg:v.msg,color:v.color,face:v.face,hat:v.hat});
+    await setDoc(doc(cloudDb,'parties',activePartyId,'ghosts',cloudUser.uid),{name:v.name,msg:v.msg,color:v.color,face:v.face,hat:v.hat});
     currentId=cloudUser.uid;lastCompletedId=cloudUser.uid;
     showResult(false);
   }catch(e){console.error('Firestore 저장 오류:',e);toast('저장하지 못했습니다. 연결과 보안 규칙을 확인한 뒤 다시 시도해 주세요.');}
@@ -275,7 +276,7 @@ function makeId(){return (globalThis.crypto&&crypto.randomUUID)?crypto.randomUUI
 function encode(v){let bytes=new TextEncoder().encode(JSON.stringify(v));let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function decode(s){if(s.length>3000||!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid');let t=s.replace(/-/g,'+').replace(/_/g,'/');t+='='.repeat((4-t.length%4)%4);let bin=atob(t);return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bin,c=>c.charCodeAt(0))))}
 function ghost(){if(!currentId)currentId=makeId();return {id:currentId,...values()}}
-function link(){let u=new URL(location.href);u.searchParams.delete('ghost');u.hash='';return u.href}
+function link(){let u=new URL(location.href);u.searchParams.delete('ghost');u.searchParams.delete('host');u.hash='';return u.href}
 function hosted(){return location.protocol==='http:'||location.protocol==='https:'}
 function warnLocal(){toast('공유하려면 이 페이지를 먼저 웹 주소에 올려주세요.');$('urlBox').classList.remove('visible')}
 async function copyLink(){if(!hosted()){warnLocal();return}let url=link();$('shareUrl').value=url;$('urlBox').classList.add('visible');try{await navigator.clipboard.writeText(url);toast('파티 초대 링크를 복사했습니다. 카카오톡에 붙여넣으세요.')}catch(e){$('shareUrl').focus();$('shareUrl').select();toast('표시된 링크를 직접 복사해 주세요.')}}
@@ -337,7 +338,7 @@ $('openRoom').addEventListener('click',()=>{$('partyRoom').hidden=false;drawRoom
 $('closeRoom').addEventListener('click',()=>{$('partyRoom').hidden=true;$('openRoom').setAttribute('aria-expanded','false');$('openRoom').focus()});
 function svgImage(g){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(new Blob([ghostSvg(g)],{type:'image/svg+xml;charset=utf-8'}));img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('image'))};img.src=url})}
 function imageFromSvgMarkup(markup){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml;charset=utf-8'}));img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('image'))};img.src=url})}
-$('saveParty').addEventListener('click',async()=>{const list=getList();if(!list.length){toast('파티장에 영혼이 모인 후 사진을 저장할 수 있습니다.');return}const btn=$('saveParty');btn.disabled=true;try{drawRoom();const stage=$('ringStage'),stageRect=stage.getBoundingClientRect(),side=stage.offsetWidth,header=90,scale=Math.min(2,4096/(side+header)),canvas=document.createElement('canvas');canvas.width=Math.ceil(side*scale);canvas.height=Math.ceil((side+header)*scale);const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#29473c';ctx.fillRect(0,0,side,side+header);const bg=ctx.createRadialGradient(side/2,header+side/2,10,side/2,header+side/2,side/2);bg.addColorStop(0,'#66816d');bg.addColorStop(1,'#203d36');ctx.fillStyle=bg;ctx.fillRect(0,header,side,side);ctx.fillStyle='#f6ddb0';ctx.textAlign='center';ctx.font='bold 28px Georgia,serif';ctx.fillText('HAPPY BIRTHDAY!',side/2,43);ctx.font='bold 12px sans-serif';ctx.fillText('✦  영혼들이 함께하는 생일 파티  ✦',side/2,68);ctx.strokeStyle='#ead2a460';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.arc(side/2,header+side/2,side*.42,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ead2a433';ctx.beginPath();ctx.arc(side/2,header+side/2,95,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#f9dcaa99';ctx.stroke();const cakeMarkup=new XMLSerializer().serializeToString($('centerCake').querySelector('svg'));const loaded=await Promise.all([imageFromSvgMarkup(cakeMarkup),...list.map(svgImage)]);ctx.drawImage(loaded[0],side/2-65,header+side/2-57,130,115);ctx.fillStyle='#fff2d8';ctx.font='bold 11px sans-serif';ctx.fillText('MAKE A WISH',side/2,header+side/2-67);ctx.fillText('생일 축하합니다!',side/2,header+side/2+76);const nodes=[...$('sceneGrid').querySelectorAll('.scene-person')];nodes.forEach((el,i)=>{const stageRect=stage.getBoundingClientRect(),bubble=el.querySelector('.bubble'),name=el.querySelector('.scene-name'),art=el.children[1],br=bubble.getBoundingClientRect(),ar=art.getBoundingClientRect(),nr=name.getBoundingClientRect(),bx=br.left-stageRect.left,by=header+br.top-stageRect.top;ctx.fillStyle='#fff8e8';ctx.beginPath();ctx.roundRect(bx,by,br.width,br.height,13);ctx.fill();ctx.fillStyle='#28423c';ctx.font='12px sans-serif';let lines=wrapped(ctx,list[i].msg,br.width-22),limit=Math.max(1,Math.floor((br.height-16)/18));if(lines.length>limit){lines=lines.slice(0,limit);lines[limit-1]=lines[limit-1].slice(0,-1)+'…'}lines.forEach((line,j)=>ctx.fillText(line,bx+br.width/2,by+20+j*18));ctx.drawImage(loaded[i+1],ar.left-stageRect.left+(ar.width-92)/2,header+ar.top-stageRect.top,92,92);ctx.fillStyle='#fff4db';ctx.font='bold 12px sans-serif';wrapped(ctx,list[i].name,145).slice(0,2).forEach((line,j)=>ctx.fillText(line,nr.left-stageRect.left+nr.width/2,header+nr.top-stageRect.top+14+j*15))});canvas.toBlob(blob=>{btn.disabled=false;if(!blob){toast('사진을 저장하지 못했습니다. 파티장을 화면 캡처해 주세요.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='영혼들의_생일파티.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('원형 파티 사진을 저장했습니다.')},'image/png')}catch(e){btn.disabled=false;toast('사진을 만들지 못했습니다. 파티장을 화면 캡처해 주세요.')}});
+$('saveParty').addEventListener('click',async()=>{const list=getList();if(!list.length){toast('파티장에 영혼이 모인 후 사진을 저장할 수 있습니다.');return}const btn=$('saveParty');btn.disabled=true;try{drawRoom();const stage=$('ringStage'),stageRect=stage.getBoundingClientRect(),side=stage.offsetWidth,header=90,scale=Math.min(2,4096/(side+header)),canvas=document.createElement('canvas');canvas.width=Math.ceil(side*scale);canvas.height=Math.ceil((side+header)*scale);const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#29473c';ctx.fillRect(0,0,side,side+header);const bg=ctx.createRadialGradient(side/2,header+side/2,10,side/2,header+side/2,side/2);bg.addColorStop(0,'#66816d');bg.addColorStop(1,'#203d36');ctx.fillStyle=bg;ctx.fillRect(0,header,side,side);ctx.fillStyle='#f6ddb0';ctx.textAlign='center';ctx.font='bold 28px Georgia,serif';ctx.fillText('HAPPY BIRTHDAY!',side/2,43);ctx.font='bold 12px sans-serif';ctx.fillText(currentPartyData ? currentPartyData.name+'의 생일 · '+currentPartyData.date : '✦  영혼들이 함께하는 생일 파티  ✦',side/2,68);ctx.strokeStyle='#ead2a460';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.arc(side/2,header+side/2,side*.42,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ead2a433';ctx.beginPath();ctx.arc(side/2,header+side/2,95,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#f9dcaa99';ctx.stroke();const cakeMarkup=new XMLSerializer().serializeToString($('centerCake').querySelector('svg'));const loaded=await Promise.all([imageFromSvgMarkup(cakeMarkup),...list.map(svgImage)]);ctx.drawImage(loaded[0],side/2-65,header+side/2-57,130,115);ctx.fillStyle='#fff2d8';ctx.font='bold 11px sans-serif';ctx.fillText('MAKE A WISH',side/2,header+side/2-67);ctx.fillText('생일 축하합니다!',side/2,header+side/2+76);const nodes=[...$('sceneGrid').querySelectorAll('.scene-person')];nodes.forEach((el,i)=>{const stageRect=stage.getBoundingClientRect(),bubble=el.querySelector('.bubble'),name=el.querySelector('.scene-name'),art=el.children[1],br=bubble.getBoundingClientRect(),ar=art.getBoundingClientRect(),nr=name.getBoundingClientRect(),bx=br.left-stageRect.left,by=header+br.top-stageRect.top;ctx.fillStyle='#fff8e8';ctx.beginPath();ctx.roundRect(bx,by,br.width,br.height,13);ctx.fill();ctx.fillStyle='#28423c';ctx.font='12px sans-serif';let lines=wrapped(ctx,list[i].msg,br.width-22),limit=Math.max(1,Math.floor((br.height-16)/18));if(lines.length>limit){lines=lines.slice(0,limit);lines[limit-1]=lines[limit-1].slice(0,-1)+'…'}lines.forEach((line,j)=>ctx.fillText(line,bx+br.width/2,by+20+j*18));ctx.drawImage(loaded[i+1],ar.left-stageRect.left+(ar.width-92)/2,header+ar.top-stageRect.top,92,92);ctx.fillStyle='#fff4db';ctx.font='bold 12px sans-serif';wrapped(ctx,list[i].name,145).slice(0,2).forEach((line,j)=>ctx.fillText(line,nr.left-stageRect.left+nr.width/2,header+nr.top-stageRect.top+14+j*15))});canvas.toBlob(blob=>{btn.disabled=false;if(!blob){toast('사진을 저장하지 못했습니다. 파티장을 화면 캡처해 주세요.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='영혼들의_생일파티.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('원형 파티 사진을 저장했습니다.')},'image/png')}catch(e){btn.disabled=false;toast('사진을 만들지 못했습니다. 파티장을 화면 캡처해 주세요.')}});
 function receiveLink(){try{let hash=location.hash;if(hash.startsWith('#ghost=')){let g=clean(decode(hash.slice(7)));if(g){state={color:g.color,face:g.face,hat:g.hat};$('nickname').value=g.name;$('message').value=g.msg;currentId=g.id;lastCompletedId=null;render();showResult(true);if(!$('partyRoom').hidden)drawRoom();toast('이전 영혼 링크를 열었습니다. 공용 파티장에는 추가되지 않습니다.');}else toast('영혼 링크의 내용을 확인할 수 없습니다.')}}catch(e){toast('영혼 링크가 올바르지 않습니다.')}}window.addEventListener('hashchange',receiveLink);
 receiveLink();
 drawWall();
@@ -367,7 +368,7 @@ async function connectParty(){
     cloudReady=true;
     btn.disabled=false;
     btn.textContent='✦ 카드 완성 · 파티장으로 가기';
-    const q=query(collection(cloudDb,'parties','birthday','ghosts'),limit(100));
+    const q=query(collection(cloudDb,'parties',activePartyId,'ghosts'),limit(100));
     onSnapshot(q,snapshot=>{
       cloudList=snapshot.docs.map(d=>clean({id:d.id,...d.data()})).filter(Boolean);
       drawWall();
@@ -537,6 +538,223 @@ connectParty = async function () {
     toast('파티장 연결에 실패했습니다. 저장된 카드를 확인할 수 없어 저장을 잠시 막았습니다.');
   }
 };
+// 파티별 저장과 앨범 관리 기능입니다.
+let partyAuth = null, partyFs = null, partyAuthSdk = null, currentPartyData = null;
+const toolsPanel = document.createElement('section');
+toolsPanel.className = 'panel';
+toolsPanel.style.margin = '22px 0 0';
+toolsPanel.innerHTML = `
+  <div class="panel-head"><h2>🎂 새 파티와 지난 앨범</h2><span class="sub">PARTY BOOK</span></div>
+  <div class="editor">
+    <p class="privacy">누구나 Google 로그인 후 파티를 만들 수 있습니다. 초대 링크를 받은 사람과 서비스 관리자는 파티의 이름과 메시지를 볼 수 있습니다.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+      <button type="button" class="btn primary" id="partyLogin">Google 로그인</button>
+      <button type="button" class="btn" id="partyRefresh">내 파티·관리 목록 보기</button>
+    </div>
+    <p class="help" id="partyAuthStatus">참가자는 로그인 없이 영혼을 보낼 수 있습니다. 파티를 만들 때만 로그인합니다.</p>
+    <div id="partyCreateArea" hidden>
+      <div class="field"><label class="label" for="partyName">생일 주인공 이름 <span class="hint">최대 20자</span></label><input id="partyName" maxlength="20" placeholder="예: 지민"></div>
+      <div class="field"><label class="label" for="partyDate">파티 날짜</label><input type="date" id="partyDate"></div>
+      <button type="button" class="btn primary" id="partyCreate">새 파티 만들기</button>
+    </div>
+    <div id="partyBook" style="margin-top:16px" aria-live="polite"></div>
+  </div>`;
+document.querySelector('.page').insertBefore(toolsPanel, $('editScreen'));
+const hostAnchor = hostCard.querySelector('a');
+if (hostAnchor) {
+  const hostUrl = new URL(location.href); hostUrl.searchParams.set('host', '1'); hostUrl.hash = '';
+  hostAnchor.href = hostUrl.href;
+}
+const msgNode = $('partyAuthStatus');
+function partyUrl(id, isHost = false) {
+  const url = new URL(location.href); url.search = ''; url.hash = '';
+  url.searchParams.set('party', id); if (isHost) url.searchParams.set('host', '1');
+  return url.href;
+}
+function isGoogleUser() {
+  return !!partyAuth?.currentUser && partyAuth.currentUser.providerData.some(p => p.providerId === 'google.com');
+}
+function partyStatusName(s) { return ({open:'진행 중', archived:'보관됨', trashed:'휴지통', purging:'영구 삭제 진행 중'})[s] || '알 수 없음'; }
+function refreshAuthUi() {
+  const yes = isGoogleUser();
+  $('partyLogin').textContent = yes ? 'Google 계정 연결됨' : 'Google 로그인';
+  $('partyLogin').disabled = yes;
+  $('partyCreateArea').hidden = !yes;
+  msgNode.textContent = yes ? 'Google 계정으로 연결되었습니다. 파티를 만들거나 관리 목록을 볼 수 있습니다.' : '참가자는 로그인 없이 영혼을 보낼 수 있습니다. 파티를 만들 때만 로그인합니다.';
+}
+$('partyLogin').addEventListener('click', async () => {
+  if (!partyAuth || !partyAuthSdk) { toast('로그인 준비 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
+  const btn = $('partyLogin'); btn.disabled = true;
+  try {
+    const provider = new partyAuthSdk.GoogleAuthProvider();
+    if (partyAuth.currentUser?.isAnonymous) {
+      try { await partyAuthSdk.linkWithPopup(partyAuth.currentUser, provider); }
+      catch (error) {
+        if (error.code !== 'auth/credential-already-in-use') throw error;
+        const credential = partyAuthSdk.GoogleAuthProvider.credentialFromError(error);
+        if (!credential) throw error;
+        if (!confirm('이 Google 계정에는 기존 로그인 정보가 있습니다. 전환하면 현재 익명 계정으로 만든 카드의 수정 권한을 이 브라우저에서 잃을 수 있습니다. 전환하시겠습니까?')) return;
+        await partyAuthSdk.signInWithCredential(partyAuth, credential);
+      }
+    } else { await partyAuthSdk.signInWithPopup(partyAuth, provider); }
+    location.reload();
+  } catch (error) {
+    console.error('Google 로그인 오류:', error.code || 'unknown');
+    toast('로그인하지 못했습니다. 팝업 허용과 Google 로그인을 확인해 주세요.');
+  } finally { btn.disabled = isGoogleUser(); }
+});
+$('partyCreate').addEventListener('click', async () => {
+  if (!isGoogleUser() || !cloudDb || !partyFs) { toast('먼저 Google 로그인해 주세요.'); return; }
+  const name = $('partyName').value.trim(), date = $('partyDate').value;
+  if (!name || name.length > 20 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('주인공 이름과 파티 날짜를 입력해 주세요.'); return; }
+  const btn = $('partyCreate'); btn.disabled = true;
+  try {
+    const ref = doc(collection(cloudDb, 'parties'));
+    await setDoc(ref, {name, date, ownerUid:partyAuth.currentUser.uid, status:'open', previousStatus:'open', createdAt:partyFs.serverTimestamp()});
+    location.href = partyUrl(ref.id);
+  } catch (error) { console.error('파티 생성 오류:', error.code || 'unknown'); toast('파티를 만들지 못했습니다. 로그인과 보안 규칙을 확인해 주세요.'); }
+  finally { btn.disabled = false; }
+});
+$('partyRefresh').addEventListener('click', listMyParties);
+async function listMyParties() {
+  if (!isGoogleUser() || !cloudDb || !partyFs) { toast('파티를 관리하려면 Google 로그인해 주세요.'); return; }
+  const box = $('partyBook'); box.textContent = '파티를 불러오는 중입니다...';
+  try {
+    let snapshot, isAdmin = false;
+    try {
+      snapshot = await partyFs.getDocs(query(collection(cloudDb, 'parties'), limit(100)));
+      isAdmin = true;
+    } catch (error) {
+      if (error.code !== 'permission-denied') throw error;
+      snapshot = await partyFs.getDocs(query(collection(cloudDb, 'parties'), partyFs.where('ownerUid', '==', partyAuth.currentUser.uid), limit(100)));
+    }
+    box.replaceChildren();
+    const heading = document.createElement('h3'); heading.textContent = isAdmin ? '전체 파티 · 관리자' : '내가 만든 파티'; box.appendChild(heading);
+    if (snapshot.empty) { const p=document.createElement('p'); p.textContent='아직 만든 파티가 없습니다.'; box.appendChild(p); return; }
+    const note=document.createElement('p');note.className='privacy';note.textContent='최대 100개까지 표시합니다. 종료된 파티는 앨범으로 볼 수 있습니다.';box.appendChild(note);
+    snapshot.docs.forEach(d => {
+      const v = d.data(), row = document.createElement('article'); row.className='guest'; row.style.marginTop='10px';
+      const title = document.createElement('h3'); title.textContent = `${v.name}의 생일 · ${v.date}`;
+      const subtitle = document.createElement('p'); subtitle.textContent = partyStatusName(v.status);
+      const actions = document.createElement('div'); actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:10px';
+      function button(text, action) { const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=text;b.addEventListener('click',action);actions.appendChild(b); }
+      if(v.status !== 'trashed' && v.status !== 'purging') {
+        button('파티장 보기', () => {location.href=partyUrl(d.id,true)});
+        button('앨범 미리보기', async () => {
+          let preview=row.querySelector('.party-mini');
+          if (preview) {preview.remove();return;}
+          preview=document.createElement('div');preview.className='party-mini';
+          preview.style.cssText='margin-top:12px;padding:14px;border-radius:10px;background:#e8f1d2;text-align:center';
+          preview.textContent='파티 장면을 불러오는 중입니다...';row.appendChild(preview);
+          try {
+            const snap=await partyFs.getDocs(query(collection(cloudDb,'parties',d.id,'ghosts'),limit(100)));
+            const guests=snap.docs.map(g=>clean({...g.data(),id:g.id})).filter(Boolean);
+            preview.replaceChildren();
+            const label=document.createElement('p');label.textContent=`${v.name}의 생일 · ${v.date}`;label.style.fontWeight='bold';preview.appendChild(label);
+            const art=document.createElement('div');art.style.cssText='display:flex;align-items:center;justify-content:center;flex-wrap:wrap';
+            guests.slice(0,6).forEach(g=>{const el=document.createElement('span');el.style.cssText='display:inline-block;width:60px;height:58px';el.innerHTML=ghostSvg(g);art.appendChild(el)});
+            const cake=document.createElement('span');cake.textContent='🎂';cake.style.fontSize='32px';art.appendChild(cake);preview.appendChild(art);
+            const hint=document.createElement('p');hint.textContent=guests.length?`영혼 ${guests.length}${guests.length === 100 ? '+' : ''}명 · 최대 6명 미리보기`:'아직 파티에 도착한 영혼이 없습니다.';preview.appendChild(hint);
+          } catch(e) {preview.textContent='미리보기를 불러오지 못했습니다.';}
+        });
+        button('초대 링크 복사', async () => {const u=partyUrl(d.id);try{await navigator.clipboard.writeText(u);toast('초대 링크를 복사했습니다.');}catch(e){prompt('초대 링크를 복사해 주세요.',u)}});
+      }
+      if(v.status === 'open') button('파티 종료', async () => {
+        if(!confirm(`${v.name}의 파티를 종료하고 앨범으로 보관하시겠습니까? 종료 후에는 영혼을 추가할 수 없습니다.`)) return;
+        try{await partyFs.updateDoc(d.ref,{status:'archived',previousStatus:'open'});await listMyParties();toast('파티를 앨범으로 보관했습니다.');}catch(e){toast('종료하지 못했습니다. 권한과 연결을 확인해 주세요.')}
+      });
+      if(isAdmin && v.status !== 'trashed' && v.status !== 'purging') button('휴지통으로', async () => {
+        if(!confirm(`${v.name}의 파티를 휴지통으로 옮기시겠습니까? 초대 링크에서는 보이지 않습니다.`)) return;
+        try{await partyFs.updateDoc(d.ref,{status:'trashed',previousStatus:v.status});await listMyParties();toast('휴지통으로 옮겼습니다.');}catch(e){toast('휴지통으로 옮기지 못했습니다.')}
+      });
+      if(isAdmin && v.status === 'trashed') {
+        button('복구', async () => {try{await partyFs.updateDoc(d.ref,{status:v.previousStatus,previousStatus:v.previousStatus});await listMyParties();toast('파티를 복구했습니다.');}catch(e){toast('복구하지 못했습니다.')}});
+      }
+      if(isAdmin && (v.status === 'trashed' || v.status === 'purging')) {
+        button(v.status === 'purging' ? '영구 삭제 재시도' : '영구 삭제', async () => {
+          if(!confirm(`${v.name}의 파티와 모든 영혼·메시지를 영구 삭제하시겠습니까? 복구할 수 없습니다.`)) return;
+          if(!confirm('마지막 확인입니다. 영구 삭제를 시작하시겠습니까?')) return;
+          try {
+            if(v.status === 'trashed') await partyFs.updateDoc(d.ref,{status:'purging',previousStatus:v.previousStatus});
+            while(true) {
+              const ghosts=await partyFs.getDocs(query(collection(cloudDb,'parties',d.id,'ghosts'),limit(100)));
+              if(ghosts.empty) break;
+              const batch=partyFs.writeBatch(cloudDb); ghosts.docs.forEach(g=>batch.delete(g.ref)); await batch.commit();
+            }
+            await partyFs.deleteDoc(d.ref); await listMyParties(); toast('파티와 영혼을 영구 삭제했습니다.');
+          } catch(e) {toast('일부 삭제에 실패했습니다. 관리 목록에서 영구 삭제를 다시 시도해 주세요. 삭제가 시작된 파티는 복구할 수 없습니다.');}
+        });
+      }
+      row.append(title,subtitle,actions);box.appendChild(row);
+    });
+  } catch (error) { console.error('파티 목록 오류:', error.code || 'unknown'); box.textContent = '목록을 불러오지 못했습니다. 로그인과 보안 규칙을 확인해 주세요.'; }
+}
+function showPartyRoom(readOnly) {
+  $('editScreen').hidden=true; $('resultScreen').hidden=false;
+  document.querySelector('.result-layout').hidden=true;
+  $('resultTitle').textContent = currentPartyData ? `${currentPartyData.name}의 생일 파티` : '생일 파티장';
+  $('resultSubtitle').textContent = readOnly ? `${currentPartyData?.date || ''} · 보관된 파티입니다.` : '친구들이 보낸 영혼과 축하 메시지를 만나보세요.';
+  const result=$('resultScreen'), room=$('partyRoom'); result.insertBefore(room,result.querySelector('.party'));
+  $('openRoom').hidden=true; $('closeRoom').hidden=true; room.hidden=false; drawRoom();
+  requestAnimationFrame(()=>{const v=$('ringViewport');v.scrollLeft=(v.scrollWidth-v.clientWidth)/2;v.scrollTop=(v.scrollHeight-v.clientHeight)/2;});
+}
+function showPartyUnavailable(text) {
+  cloudReady=false; $('completeCard').disabled=true;
+  $('editScreen').hidden=true; $('resultScreen').hidden=false;
+  document.querySelector('.result-layout').hidden=true;
+  $('resultTitle').textContent='파티장을 열 수 없습니다'; $('resultSubtitle').textContent=text;
+  $('partyRoom').hidden=true; document.querySelector('#resultScreen .party').hidden=true;
+}
+connectParty = async function() {
+  const btn=$('completeCard');
+  const controls=[...document.querySelectorAll('#colors button, #faces button, #hats button, #nickname, #message')];
+  controls.forEach(el=>el.disabled=true);btn.disabled=true;btn.textContent='파티장을 불러오는 중...';
+  try {
+    if (!firebaseConfig.projectId || !firebaseConfig.appId || !firebaseConfig.apiKey) throw new Error('Firebase 설정이 비어 있습니다.');
+    const app=initializeApp(firebaseConfig);
+    partyAuth=getAuth(app); await partyAuth.authStateReady();
+    cloudUser=partyAuth.currentUser || (await signInAnonymously(partyAuth)).user; cloudDb=getFirestore(app);
+    partyFs=await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js');
+    partyAuthSdk=await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js');
+    refreshAuthUi();
+    if(activePartyId !== 'birthday') {
+      if(!/^[A-Za-z0-9]{20}$/.test(activePartyId)) {showPartyUnavailable('올바르지 않은 초대 링크입니다.');return;}
+      const eventRef=doc(cloudDb,'parties',activePartyId);
+      const eventSnapshot=await partyFs.getDocFromServer(eventRef);
+      if(!eventSnapshot.exists()){showPartyUnavailable('파티가 없거나 삭제되었습니다.');return;}
+      currentPartyData=eventSnapshot.data();
+      if(['trashed','purging'].includes(currentPartyData.status)){showPartyUnavailable('휴지통에 있는 파티입니다.');return;}
+      document.querySelector('.hero h1').textContent=`${currentPartyData.name}의 생일 파티`;
+      document.querySelector('.hero p').textContent=`${currentPartyData.date} · 축하의 마음을 영혼으로 보내주세요.`;
+      document.querySelector('.stage-subtitle').textContent=`${currentPartyData.name}의 생일을 축하합니다`;
+      if(currentPartyData.status==='archived') showPartyRoom(true);
+      partyFs.onSnapshot(eventRef, snap=>{
+        if(!snap.exists()){showPartyUnavailable('파티가 삭제되었습니다.');return;}
+        const value=snap.data(); currentPartyData=value;
+        if(['trashed','purging'].includes(value.status)){showPartyUnavailable('휴지통에 있는 파티입니다.');return;}
+        if(value.status==='archived'){cloudReady=false;btn.disabled=true;showPartyRoom(true);}
+      },()=>showPartyUnavailable('파티 정보를 불러오지 못했습니다.'));
+    }
+    const ownRef=doc(cloudDb,'parties',activePartyId,'ghosts',cloudUser.uid);
+    const own=await partyFs.getDocFromServer(ownRef);
+    let saved=null;
+    if(own.exists()) {saved=clean({...own.data(),id:own.id});if(!saved)throw new Error('저장한 카드 확인 실패');}
+    function restore(){if(!saved)return;state={color:saved.color,face:saved.face,hat:saved.hat};$('nickname').value=saved.name;$('message').value=saved.msg;currentId=saved.id;lastCompletedId=saved.id;render();}
+    if(receivedMode) $('editAgain').addEventListener('click',restore,{once:true}); else restore();
+    const writable=activePartyId==='birthday' || currentPartyData?.status==='open';
+    cloudReady=writable;controls.forEach(el=>el.disabled=!writable);btn.disabled=!writable;
+    btn.textContent=writable?'✦ 카드 완성 · 파티장으로 가기':'종료된 파티입니다';
+    onSnapshot(query(collection(cloudDb,'parties',activePartyId,'ghosts'),limit(100)),snap=>{
+      cloudList=snap.docs.map(d=>clean({...d.data(),id:d.id})).filter(Boolean);drawWall();
+      if(!$('partyRoom').hidden){drawRoom();requestAnimationFrame(()=>{const v=$('ringViewport');v.scrollLeft=(v.scrollWidth-v.clientWidth)/2;v.scrollTop=(v.scrollHeight-v.clientHeight)/2;});}
+    },error=>{console.error('목록 오류:',error.code||'unknown');if(activePartyId!=='birthday')showPartyUnavailable('파티 목록을 불러오지 못했습니다.');else toast('기존 파티 목록을 불러오지 못했습니다.');});
+  } catch(error) {
+    console.error('연결 오류:',error.code||'unknown');cloudReady=false;btn.disabled=true;btn.textContent='연결 실패 · 새로고침 후 다시 시도';
+    if(activePartyId!=='birthday') showPartyUnavailable('연결 또는 접근 권한을 확인한 뒤 다시 시도해 주세요.');
+    toast('파티장 연결에 실패했습니다. 인터넷과 Firebase 설정을 확인해 주세요.');
+  }
+};
+
 connectParty();
 })();
 
