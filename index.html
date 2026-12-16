@@ -451,6 +451,92 @@ if (new URLSearchParams(location.search).get('host') === '1') {
     }
   }).observe($('toast'), { childList: true });
 }
+// 저장된 내 카드를 먼저 불러온 뒤 편집과 저장을 허용합니다.
+connectParty = async function () {
+  const btn = $('completeCard');
+  const controls = [...document.querySelectorAll(
+    '#colors button, #faces button, #hats button, #nickname, #message'
+  )];
+  controls.forEach(el => { el.disabled = true; });
+  btn.disabled = true;
+  btn.textContent = '내 영혼을 불러오는 중...';
+
+  try {
+    if (!firebaseConfig.projectId || !firebaseConfig.appId || !firebaseConfig.apiKey) {
+      throw new Error('Firebase 웹 앱 설정이 비어 있습니다.');
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    await auth.authStateReady();
+    cloudUser = auth.currentUser || (await signInAnonymously(auth)).user;
+    cloudDb = getFirestore(app);
+
+    // 서버에서 내 문서를 직접 확인합니다. 목록의 100명 제한과 무관합니다.
+    const { getDocFromServer } = await import(
+      'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js'
+    );
+    const ownRef = doc(cloudDb, 'parties', 'birthday', 'ghosts', cloudUser.uid);
+    const ownSnapshot = await getDocFromServer(ownRef);
+    let savedGhost = null;
+
+    if (ownSnapshot.exists()) {
+      savedGhost = clean({ ...ownSnapshot.data(), id: ownSnapshot.id });
+      if (!savedGhost) {
+        throw new Error('저장된 영혼의 내용을 확인할 수 없습니다.');
+      }
+    }
+
+    function restoreOwnCard() {
+      if (!savedGhost) return;
+      state = {
+        color: savedGhost.color,
+        face: savedGhost.face,
+        hat: savedGhost.hat
+      };
+      $('nickname').value = savedGhost.name;
+      $('message').value = savedGhost.msg;
+      currentId = savedGhost.id;
+      lastCompletedId = savedGhost.id;
+      render();
+    }
+
+    if (receivedMode) {
+      // 이전 방식으로 받은 카드를 보는 중이면, 내 영혼 만들기 선택 후 복원합니다.
+      $('editAgain').addEventListener('click', restoreOwnCard, { once: true });
+    } else {
+      restoreOwnCard();
+    }
+
+    cloudReady = true;
+    controls.forEach(el => { el.disabled = false; });
+    btn.disabled = false;
+    btn.textContent = '✦ 카드 완성 · 파티장으로 가기';
+
+    const q = query(collection(cloudDb, 'parties', 'birthday', 'ghosts'), limit(100));
+    onSnapshot(q, snapshot => {
+      cloudList = snapshot.docs.map(d => clean({ ...d.data(), id: d.id })).filter(Boolean);
+      drawWall();
+      if (!$('partyRoom').hidden) drawRoom();
+    }, error => {
+      console.error('파티 목록 읽기 오류:', error);
+      cloudList = [];
+      $('wall').innerHTML = '<div class="empty">파티장 목록을 불러오지 못했습니다. 연결과 설정을 확인해 주세요.</div>';
+      $('count').textContent = '?';
+      if (!$('partyRoom').hidden) {
+        $('partyRoom').hidden = true;
+        $('openRoom').setAttribute('aria-expanded', 'false');
+      }
+      toast('파티장 목록을 불러오지 못했습니다. 연결과 보안 규칙을 확인해 주세요.');
+    });
+  } catch (error) {
+    console.error('Firebase 연결 또는 내 카드 불러오기 오류:', error);
+    cloudReady = false;
+    btn.disabled = true;
+    btn.textContent = '연결 실패 · 새로고침 후 다시 시도';
+    toast('파티장 연결에 실패했습니다. 저장된 카드를 확인할 수 없어 저장을 잠시 막았습니다.');
+  }
+};
 connectParty();
 })();
 
