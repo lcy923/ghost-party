@@ -206,7 +206,15 @@
                 주소이므로 신뢰하는 사람에게만 공유하세요.<br>브라우저 데이터를 삭제하거나 다른 기기를 사용하면 저장한 목록을 볼
                 수 없습니다.</div></main><div id="toast" class="toast" role="status"
             aria-live="polite"></div>
-        <script>
+        <script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js';
+import { getFirestore, doc, setDoc, collection, query, limit, onSnapshot } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
+
+// Firebase 콘솔의 웹 앱 설정에서 firebaseConfig 객체 전체를 복사하여
+// 아래 빈 객체와 교체합니다. initializeApp 호출은 복사하지 않습니다.
+const firebaseConfig = {};
+
 (function(){'use strict';
 const colors=[{id:'cream',label:'크림',hex:'#fff8e8'},{id:'peach',label:'복숭아',hex:'#ffc3a8'},{id:'mint',label:'민트',hex:'#bce4c9'},{id:'blue',label:'하늘',hex:'#b8dded'},{id:'yellow',label:'레몬',hex:'#ffe38c'},{id:'pink',label:'분홍',hex:'#f5c3d1'}];
 const faces=[{id:'smile',label:'방긋'},{id:'happy',label:'활짝'},{id:'shy',label:'수줍'},{id:'cool',label:'쿨'}];
@@ -221,33 +229,109 @@ function values(){return {...state,name:$('nickname').value.trim()||'이름 없�
 function render(){for(let [id,items,field] of [['colors',colors,'color'],['faces',faces,'face'],['hats',hats,'hat']]){[...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',String(items[i].id===state[field])))}let v=values();$('previewGhost').innerHTML=ghostSvg(v);$('previewName').textContent=v.name;$('previewMsg').textContent=$('message').value.trim()||'여기에 축하 메시지가 나타납니다.';prepareCard(v)}
 $('heroGhost').innerHTML=ghostSvg({color:'cream',face:'happy',hat:'party'});['nickname','message'].forEach(id=>$(id).addEventListener('input',()=>{currentId=null;render()}));render();
 let toastTimer;function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3500)}
-function getList(){if(memoryOnly)return memory;try{let x=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(x)?x.map(clean).filter(Boolean).slice(-100):[]}catch(e){memoryOnly=true;return memory}}
-function store(g){let list=getList();const existing=list.findIndex(x=>x.id===g.id);if(existing>=0)list[existing]=g;else list.push(g);list=list.slice(-100);memory=list;try{if(!memoryOnly)localStorage.setItem(key,JSON.stringify(list))}catch(e){memoryOnly=true;toast('브라우저 저장이 제한되어 이 화면을 닫으면 목록이 사라질 수 있습니다.')}drawWall()}
-function drawWall(){let list=getList(),wall=$('wall');$('count').textContent=list.length;wall.innerHTML='';if(!list.length){wall.innerHTML='<div class="empty">아직 도착한 영혼이 없습니다.<br>영혼을 만들거나 받은 영혼 링크를 열어주세요.</div>';return}list.slice().reverse().forEach(v=>{let card=document.createElement('article');card.className='guest';let img=document.createElement('div');img.className='guest-art';img.innerHTML=ghostSvg(v);let title=document.createElement('h3');title.textContent=v.name;let p=document.createElement('p');p.textContent=v.msg;card.append(img,title,p);wall.appendChild(card)})}
-function showResult(isReceived){receivedMode=isReceived;$('resultCardSlot').appendChild($('cardTicket'));$('editScreen').hidden=true;$('resultScreen').hidden=false;$('resultTitle').innerHTML=isReceived?'영혼 카드가 <em>도착했습니다!</em>':'영혼 카드가 <em>완성됐습니다!</em>';$('resultSubtitle').textContent=isReceived?'받은 영혼이 이 브라우저의 파티장에 추가되었습니다.':'완성한 영혼을 확인하고, 축하의 마음을 나눠주세요.';$('resultStatus').innerHTML=isReceived?'<strong>받은 영혼을 이 브라우저에 저장했습니다.</strong><br>다른 친구의 영혼도 해당 링크를 이 브라우저에서 열면 파티장에 모입니다.':'<strong>이 브라우저에 저장되었습니다.</strong><br>다른 사람의 파티장에 추가하려면 영혼 링크를 보내고, 상대방이 열어야 합니다. 자동 공유는 아직 연결되지 않았습니다.';if(memoryOnly)$('resultStatus').innerHTML='<strong>이 화면에 임시로 보관 중입니다.</strong><br>브라우저 저장이 제한되어 화면을 닫으면 사라질 수 있습니다. 자동 공유는 연결되지 않았습니다.';$('editAgain').textContent=isReceived?'← 내 영혼 만들기':'← 다시 꾸미기';$('share').textContent=isReceived?'💌 받은 영혼 카드 공유하기':'💌 내 영혼 카드 공유하기';$('urlBox').classList.remove('visible');window.scrollTo({top:0,behavior:'smooth'})}
-$('completeCard').addEventListener('click',()=>{if(lastCompletedId)currentId=lastCompletedId;const g=ghost();lastCompletedId=g.id;store(g);showResult(false)});
+let cloudList = [];
+let cloudUser = null;
+let cloudDb = null;
+let cloudReady = false;
+function getList(){return cloudList}
+function drawWall(){let list=getList(),wall=$('wall');$('count').textContent=list.length;wall.innerHTML='';if(!list.length){wall.innerHTML='<div class="empty">아직 도착한 영혼이 없습니다.<br>친구가 카드를 완성하면 여기에 나타납니다.</div>';return}list.slice().reverse().forEach(v=>{let card=document.createElement('article');card.className='guest';let img=document.createElement('div');img.className='guest-art';img.innerHTML=ghostSvg(v);let title=document.createElement('h3');title.textContent=v.name;let p=document.createElement('p');p.textContent=v.msg;card.append(img,title,p);wall.appendChild(card)})}
+function showResult(isReceived){
+  receivedMode=isReceived;
+  $('resultCardSlot').appendChild($('cardTicket'));
+  $('editScreen').hidden=true;
+  $('resultScreen').hidden=false;
+  $('resultTitle').innerHTML=isReceived?'영혼 카드가 <em>도착했습니다!</em>':'영혼 카드가 <em>완성됐습니다!</em>';
+  $('resultSubtitle').textContent=isReceived?'이전 방식으로 공유된 카드를 보고 있습니다.':'완성한 영혼을 확인하고, 축하의 마음을 나눠주세요.';
+  $('resultStatus').innerHTML=isReceived?'<strong>이전 영혼 링크를 열었습니다.</strong><br>이 카드는 공용 파티장에 자동으로 추가되지 않습니다.':'<strong>공용 파티장에 저장했습니다.</strong><br>친구들도 같은 파티 링크에서 카드를 완성하면 자동으로 모입니다.';
+  $('editAgain').textContent=isReceived?'← 내 영혼 만들기':'← 다시 꾸미기';
+  $('share').textContent=isReceived?'💌 받은 영혼 카드 공유하기':'💌 내 영혼 카드 공유하기';
+  $('urlBox').classList.remove('visible');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+$('completeCard').addEventListener('click',async()=>{
+  const btn=$('completeCard');
+  if(!cloudReady || !cloudDb || !cloudUser){toast('파티장 연결을 확인해 주세요. 연결되지 않아 저장하지 못했습니다.');return;}
+  if(!navigator.onLine){toast('인터넷에 연결한 뒤 다시 눌러주세요.');return;}
+  btn.disabled=true;btn.textContent='파티장에 저장 중...';
+  const v=values();
+  try{
+    await setDoc(doc(cloudDb,'parties','birthday','ghosts',cloudUser.uid),{name:v.name,msg:v.msg,color:v.color,face:v.face,hat:v.hat});
+    currentId=cloudUser.uid;lastCompletedId=cloudUser.uid;
+    showResult(false);
+  }catch(e){console.error('Firestore 저장 오류:',e);toast('저장하지 못했습니다. 연결과 보안 규칙을 확인한 뒤 다시 시도해 주세요.');}
+  finally{btn.disabled=false;btn.textContent='✦ 카드 완성 · 파티장으로 가기';}
+});
 $('editAgain').addEventListener('click',()=>{const wasReceived=receivedMode;$('editCardSlot').appendChild($('cardTicket'));$('resultScreen').hidden=true;$('editScreen').hidden=false;if(wasReceived){state={color:'cream',face:'smile',hat:'party'};$('nickname').value='';$('message').value='';currentId=null;lastCompletedId=null;receivedMode=false;render()}window.scrollTo({top:0,behavior:'smooth'})});
 function makeId(){return (globalThis.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)}
 function encode(v){let bytes=new TextEncoder().encode(JSON.stringify(v));let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function decode(s){if(s.length>3000||!/^[A-Za-z0-9_-]+$/.test(s))throw Error('invalid');let t=s.replace(/-/g,'+').replace(/_/g,'/');t+='='.repeat((4-t.length%4)%4);let bin=atob(t);return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bin,c=>c.charCodeAt(0))))}
 function ghost(){if(!currentId)currentId=makeId();return {id:currentId,...values()}}
-function link(g){let u=new URL(location.href);u.searchParams.delete('ghost');u.hash='ghost='+encode(g);return u.href}
+function link(){let u=new URL(location.href);u.searchParams.delete('ghost');u.hash='';return u.href}
 function hosted(){return location.protocol==='http:'||location.protocol==='https:'}
 function warnLocal(){toast('공유하려면 이 페이지를 먼저 웹 주소에 올려주세요.');$('urlBox').classList.remove('visible')}
-async function copyLink(){if(!hosted()){warnLocal();return}let g=ghost();store(g);let url=link(g);$('shareUrl').value=url;$('urlBox').classList.add('visible');try{await navigator.clipboard.writeText(url);toast('영혼 링크를 복사했습니다. 카카오톡에 붙여넣으세요.')}catch(e){$('shareUrl').focus();$('shareUrl').select();toast('표시된 링크를 직접 복사해 주세요.')}}
+async function copyLink(){if(!hosted()){warnLocal();return}let url=link();$('shareUrl').value=url;$('urlBox').classList.add('visible');try{await navigator.clipboard.writeText(url);toast('파티 초대 링크를 복사했습니다. 카카오톡에 붙여넣으세요.')}catch(e){$('shareUrl').focus();$('shareUrl').select();toast('표시된 링크를 직접 복사해 주세요.')}}
 $('copy').addEventListener('click',copyLink);
 function wrapped(ctx,text,maxWidth){let out=[];for(let para of text.split('\n')){let line='';for(let ch of para){let trial=line+ch;if(ctx.measureText(trial).width>maxWidth&&line){out.push(line);line=ch}else line=trial}out.push(line)}return out}
 async function createCardBlob(v){const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1100;const ctx=canvas.getContext('2d');ctx.fillStyle='#e8f1d2';ctx.fillRect(0,0,900,1100);ctx.fillStyle='#fffaf0';ctx.fillRect(55,55,790,990);ctx.strokeStyle='#263b37';ctx.lineWidth=5;ctx.strokeRect(55,55,790,990);ctx.fillStyle='#235755';ctx.font='bold 22px sans-serif';ctx.fillText('ADMIT ONE GHOST',95,110);ctx.textAlign='right';ctx.fillText('HAPPY B-DAY ✦',805,110);ctx.textAlign='center';ctx.fillStyle='#fae8b1';ctx.beginPath();ctx.arc(450,400,195,0,Math.PI*2);ctx.fill();const img=await svgImage(v);ctx.drawImage(img,250,210,400,380);ctx.fillStyle='#1d3335';ctx.font='bold 41px sans-serif';wrapped(ctx,v.name,680).slice(0,2).forEach((line,i)=>ctx.fillText(line,450,680+i*55));ctx.font='29px sans-serif';ctx.fillStyle='#60736a';const lines=wrapped(ctx,v.msg,670);if(lines.length>6){lines.length=6;lines[5]=lines[5].slice(0,-1)+'…'}lines.forEach((line,i)=>ctx.fillText(line,450,770+i*45));ctx.fillStyle='#ff653d';ctx.font='bold 20px sans-serif';ctx.fillText('몸은 못 가도, 영혼은 갈게!',450,1000);return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG 생성 실패')),'image/png'))}
 function prepareCard(v){const revision=++cardRevision;cardBlob=null;cardFile=null;clearTimeout(cardTimer);cardTimer=setTimeout(async()=>{try{const blob=await createCardBlob(v);if(revision!==cardRevision)return;cardBlob=blob;if(typeof File==='function')cardFile=new File([blob],'생일파티_영혼.png',{type:'image/png'})}catch(e){if(revision===cardRevision){cardBlob=null;cardFile=null}}},120)}
 function downloadBlob(blob){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='생일파티_영혼.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
-$('download').addEventListener('click',()=>{if(!cardBlob){toast('카드 이미지를 준비 중입니다. 잠시 후 다시 눌러주세요.');return}store(ghost());downloadBlob(cardBlob);toast('이미지 저장을 시작했습니다. 카카오톡에서 사진으로 보낼 수 있습니다.')});
-$('share').addEventListener('click',async()=>{if(!cardBlob){toast('카드 이미지를 준비 중입니다. 잠시 후 다시 눌러주세요.');return}let canShareFile=false;try{canShareFile=Boolean(cardFile&&navigator.share&&navigator.canShare&&navigator.canShare({files:[cardFile]}))}catch(e){}store(ghost());if(canShareFile){try{await navigator.share({files:[cardFile]});return}catch(e){if(e.name==='AbortError')return;toast('카드 공유를 열지 못했습니다. 이미지 저장 후 카카오톡에서 사진으로 보내주세요.');return}}downloadBlob(cardBlob);toast('직접 공유를 지원하지 않아 이미지 저장을 시작했습니다. 카카오톡에서 사진으로 보내주세요.')});
-function drawRoom(){const list=getList(),grid=$('sceneGrid'),stage=$('ringStage');$('roomCount').textContent=list.length;grid.innerHTML='';if(!list.length){stage.style.width='680px';stage.style.height='680px';const empty=document.createElement('div');empty.className='scene-empty';empty.textContent='아직 파티장에 도착한 영혼이 없습니다. 친구들의 영혼 링크를 하나씩 열어주세요.';grid.appendChild(empty);return}const nodes=list.map(g=>{const person=document.createElement('article');person.className='scene-person';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=g.msg;const art=document.createElement('div');art.innerHTML=ghostSvg(g);const name=document.createElement('div');name.className='scene-name';name.textContent=g.name;person.append(bubble,art,name);grid.appendChild(person);return person});const boxes=nodes.map(el=>({w:el.offsetWidth||155,h:el.offsetHeight||200}));let radius=Math.max(260,list.length*175/(2*Math.PI));let coords=[];for(let attempt=0;attempt<80;attempt++){coords=boxes.map((_,i)=>{const angle=-Math.PI/2+2*Math.PI*i/boxes.length;return{x:radius*Math.cos(angle),y:radius*Math.sin(angle)}});let collision=false;for(let i=0;i<boxes.length&&!collision;i++){if(Math.abs(coords[i].x)<(boxes[i].w+190)/2+15&&Math.abs(coords[i].y)<(boxes[i].h+190)/2+15){collision=true;break}for(let j=0;j<i;j++){if(Math.abs(coords[i].x-coords[j].x)<(boxes[i].w+boxes[j].w)/2+14&&Math.abs(coords[i].y-coords[j].y)<(boxes[i].h+boxes[j].h)/2+14){collision=true;break}}}if(!collision)break;radius*=1.12}const maxSize=Math.max(...boxes.map(b=>Math.max(b.w,b.h)));const side=Math.max(680,Math.ceil(2*(radius+maxSize/2+35)));stage.style.width=side+'px';stage.style.height=side+'px';nodes.forEach((el,i)=>{el.style.left=(side/2+coords[i].x)+'px';el.style.top=(side/2+coords[i].y)+'px'})}
+$('download').addEventListener('click',()=>{if(!cardBlob){toast('카드 이미지를 준비 중입니다. 잠시 후 다시 눌러주세요.');return}downloadBlob(cardBlob);toast('이미지 저장을 시작했습니다. 카카오톡에서 사진으로 보낼 수 있습니다.')});
+$('share').addEventListener('click',async()=>{if(!cardBlob){toast('카드 이미지를 준비 중입니다. 잠시 후 다시 눌러주세요.');return}let canShareFile=false;try{canShareFile=Boolean(cardFile&&navigator.share&&navigator.canShare&&navigator.canShare({files:[cardFile]}))}catch(e){}if(canShareFile){try{await navigator.share({files:[cardFile]});return}catch(e){if(e.name==='AbortError')return;toast('카드 공유를 열지 못했습니다. 이미지 저장 후 카카오톡에서 사진으로 보내주세요.');return}}downloadBlob(cardBlob);toast('직접 공유를 지원하지 않아 이미지 저장을 시작했습니다. 카카오톡에서 사진으로 보내주세요.')});
+function drawRoom(){const list=getList(),grid=$('sceneGrid'),stage=$('ringStage');$('roomCount').textContent=list.length;grid.innerHTML='';if(!list.length){stage.style.width='680px';stage.style.height='680px';const empty=document.createElement('div');empty.className='scene-empty';empty.textContent='아직 파티장에 도착한 영혼이 없습니다. 친구들이 카드를 완성하면 자동으로 모입니다.';grid.appendChild(empty);return}const nodes=list.map(g=>{const person=document.createElement('article');person.className='scene-person';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=g.msg;const art=document.createElement('div');art.innerHTML=ghostSvg(g);const name=document.createElement('div');name.className='scene-name';name.textContent=g.name;person.append(bubble,art,name);grid.appendChild(person);return person});const boxes=nodes.map(el=>({w:el.offsetWidth||155,h:el.offsetHeight||200}));let radius=Math.max(260,list.length*175/(2*Math.PI));let coords=[];for(let attempt=0;attempt<80;attempt++){coords=boxes.map((_,i)=>{const angle=-Math.PI/2+2*Math.PI*i/boxes.length;return{x:radius*Math.cos(angle),y:radius*Math.sin(angle)}});let collision=false;for(let i=0;i<boxes.length&&!collision;i++){if(Math.abs(coords[i].x)<(boxes[i].w+190)/2+15&&Math.abs(coords[i].y)<(boxes[i].h+190)/2+15){collision=true;break}for(let j=0;j<i;j++){if(Math.abs(coords[i].x-coords[j].x)<(boxes[i].w+boxes[j].w)/2+14&&Math.abs(coords[i].y-coords[j].y)<(boxes[i].h+boxes[j].h)/2+14){collision=true;break}}}if(!collision)break;radius*=1.12}const maxSize=Math.max(...boxes.map(b=>Math.max(b.w,b.h)));const side=Math.max(680,Math.ceil(2*(radius+maxSize/2+35)));stage.style.width=side+'px';stage.style.height=side+'px';nodes.forEach((el,i)=>{el.style.left=(side/2+coords[i].x)+'px';el.style.top=(side/2+coords[i].y)+'px'})}
 $('openRoom').addEventListener('click',()=>{$('partyRoom').hidden=false;drawRoom();$('openRoom').setAttribute('aria-expanded','true');const viewport=$('ringViewport');viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)/2;viewport.scrollTop=(viewport.scrollHeight-viewport.clientHeight)/2;$('partyRoom').scrollIntoView({behavior:'smooth',block:'start'})});
 $('closeRoom').addEventListener('click',()=>{$('partyRoom').hidden=true;$('openRoom').setAttribute('aria-expanded','false');$('openRoom').focus()});
 function svgImage(g){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(new Blob([ghostSvg(g)],{type:'image/svg+xml;charset=utf-8'}));img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('image'))};img.src=url})}
 function imageFromSvgMarkup(markup){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml;charset=utf-8'}));img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('image'))};img.src=url})}
 $('saveParty').addEventListener('click',async()=>{const list=getList();if(!list.length){toast('파티장에 영혼이 모인 후 사진을 저장할 수 있습니다.');return}const btn=$('saveParty');btn.disabled=true;try{drawRoom();const stage=$('ringStage'),stageRect=stage.getBoundingClientRect(),side=stage.offsetWidth,header=90,scale=Math.min(2,4096/(side+header)),canvas=document.createElement('canvas');canvas.width=Math.ceil(side*scale);canvas.height=Math.ceil((side+header)*scale);const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#29473c';ctx.fillRect(0,0,side,side+header);const bg=ctx.createRadialGradient(side/2,header+side/2,10,side/2,header+side/2,side/2);bg.addColorStop(0,'#66816d');bg.addColorStop(1,'#203d36');ctx.fillStyle=bg;ctx.fillRect(0,header,side,side);ctx.fillStyle='#f6ddb0';ctx.textAlign='center';ctx.font='bold 28px Georgia,serif';ctx.fillText('HAPPY BIRTHDAY!',side/2,43);ctx.font='bold 12px sans-serif';ctx.fillText('✦  영혼들이 함께하는 생일 파티  ✦',side/2,68);ctx.strokeStyle='#ead2a460';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.arc(side/2,header+side/2,side*.42,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ead2a433';ctx.beginPath();ctx.arc(side/2,header+side/2,95,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#f9dcaa99';ctx.stroke();const cakeMarkup=new XMLSerializer().serializeToString($('centerCake').querySelector('svg'));const loaded=await Promise.all([imageFromSvgMarkup(cakeMarkup),...list.map(svgImage)]);ctx.drawImage(loaded[0],side/2-65,header+side/2-57,130,115);ctx.fillStyle='#fff2d8';ctx.font='bold 11px sans-serif';ctx.fillText('MAKE A WISH',side/2,header+side/2-67);ctx.fillText('생일 축하합니다!',side/2,header+side/2+76);const nodes=[...$('sceneGrid').querySelectorAll('.scene-person')];nodes.forEach((el,i)=>{const stageRect=stage.getBoundingClientRect(),bubble=el.querySelector('.bubble'),name=el.querySelector('.scene-name'),art=el.children[1],br=bubble.getBoundingClientRect(),ar=art.getBoundingClientRect(),nr=name.getBoundingClientRect(),bx=br.left-stageRect.left,by=header+br.top-stageRect.top;ctx.fillStyle='#fff8e8';ctx.beginPath();ctx.roundRect(bx,by,br.width,br.height,13);ctx.fill();ctx.fillStyle='#28423c';ctx.font='12px sans-serif';let lines=wrapped(ctx,list[i].msg,br.width-22),limit=Math.max(1,Math.floor((br.height-16)/18));if(lines.length>limit){lines=lines.slice(0,limit);lines[limit-1]=lines[limit-1].slice(0,-1)+'…'}lines.forEach((line,j)=>ctx.fillText(line,bx+br.width/2,by+20+j*18));ctx.drawImage(loaded[i+1],ar.left-stageRect.left+(ar.width-92)/2,header+ar.top-stageRect.top,92,92);ctx.fillStyle='#fff4db';ctx.font='bold 12px sans-serif';wrapped(ctx,list[i].name,145).slice(0,2).forEach((line,j)=>ctx.fillText(line,nr.left-stageRect.left+nr.width/2,header+nr.top-stageRect.top+14+j*15))});canvas.toBlob(blob=>{btn.disabled=false;if(!blob){toast('사진을 저장하지 못했습니다. 파티장을 화면 캡처해 주세요.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='영혼들의_생일파티.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('원형 파티 사진을 저장했습니다.')},'image/png')}catch(e){btn.disabled=false;toast('사진을 만들지 못했습니다. 파티장을 화면 캡처해 주세요.')}});
-function receiveLink(){try{let hash=location.hash;if(hash.startsWith('#ghost=')){let g=clean(decode(hash.slice(7)));if(g){state={color:g.color,face:g.face,hat:g.hat};$('nickname').value=g.name;$('message').value=g.msg;currentId=g.id;lastCompletedId=null;render();store(g);showResult(true);if(!$('partyRoom').hidden)drawRoom();toast(g.name+' 님의 영혼이 도착했습니다!');}else toast('영혼 링크의 내용을 확인할 수 없습니다.')}}catch(e){toast('영혼 링크가 올바르지 않습니다.')}}window.addEventListener('hashchange',receiveLink);receiveLink();drawWall();
+function receiveLink(){try{let hash=location.hash;if(hash.startsWith('#ghost=')){let g=clean(decode(hash.slice(7)));if(g){state={color:g.color,face:g.face,hat:g.hat};$('nickname').value=g.name;$('message').value=g.msg;currentId=g.id;lastCompletedId=null;render();showResult(true);if(!$('partyRoom').hidden)drawRoom();toast('이전 영혼 링크를 열었습니다. 공용 파티장에는 추가되지 않습니다.');}else toast('영혼 링크의 내용을 확인할 수 없습니다.')}}catch(e){toast('영혼 링크가 올바르지 않습니다.')}}window.addEventListener('hashchange',receiveLink);
+receiveLink();
+drawWall();
+
+// 공용 파티장에 맞춰 기존 화면의 안내 문구를 변경합니다.
+document.querySelector('.privacy').textContent='축하 내용은 공용 파티장 참가자에게 보입니다. 개인정보나 민감한 내용은 적지 마세요.';
+document.querySelector('.complete-note').textContent='카드를 완성하면 같은 파티에 참여한 사람들의 화면에 자동으로 나타납니다.';
+document.querySelector('.party-title h2').textContent='파티장에 모인 영혼들';
+document.querySelector('.party-title p').textContent='같은 파티 링크로 접속한 친구들이 카드를 완성하면 자동으로 모입니다. 목록은 최대 100명까지 표시됩니다.';
+document.querySelector('.room-heading p').textContent='공용 파티장에 모인 영혼들이 축하 인사를 전합니다.';
+document.querySelector('.result-actions-side .help').textContent='카드 공유 메뉴에 카카오톡이 없으면 이미지를 저장해 사진으로 보내주세요. 카드는 완성할 때 파티장에 저장됩니다.';
+document.querySelector('.url-box label').textContent='파티 초대 링크를 복사해 카카오톡에 붙여넣으세요.';
+document.querySelector('.footer').textContent='MADE FOR A LITTLE CELEBRATION ✦ 파티 링크를 받은 사람들과 축하 내용이 공유됩니다. 개인정보나 민감한 내용은 입력하지 마세요.';
+$('copy').textContent='↗ 파티 링크 복사';
+
+async function connectParty(){
+  const btn=$('completeCard');
+  btn.disabled=true;
+  btn.textContent='파티장 연결 중...';
+  try {
+    if(!firebaseConfig.projectId || !firebaseConfig.appId || !firebaseConfig.apiKey) throw new Error('Firebase 웹 앱 설정이 비어 있습니다.');
+    const app=initializeApp(firebaseConfig);
+    const auth=getAuth(app);
+    await auth.authStateReady();
+    cloudUser=auth.currentUser || (await signInAnonymously(auth)).user;
+    cloudDb=getFirestore(app);
+    cloudReady=true;
+    btn.disabled=false;
+    btn.textContent='✦ 카드 완성 · 파티장으로 가기';
+    const q=query(collection(cloudDb,'parties','birthday','ghosts'),limit(100));
+    onSnapshot(q,snapshot=>{
+      cloudList=snapshot.docs.map(d=>clean({id:d.id,...d.data()})).filter(Boolean);
+      drawWall();
+      if(!$('partyRoom').hidden) drawRoom();
+    },error=>{
+      console.error('파티 목록 읽기 오류:',error);
+      cloudList=[];
+      $('wall').innerHTML='<div class="empty">파티장 목록을 불러오지 못했습니다. 연결과 설정을 확인해 주세요.</div>';
+      $('count').textContent='?';
+      if(!$('partyRoom').hidden){$('partyRoom').hidden=true;$('openRoom').setAttribute('aria-expanded','false');}
+      toast('파티장 목록을 불러오지 못했습니다. 연결과 보안 규칙을 확인해 주세요.');
+    });
+  } catch(error) {
+    console.error('Firebase 연결 오류:',error);
+    cloudReady=false;btn.disabled=false;btn.textContent='✦ 카드 완성 · 파티장으로 가기';
+    toast('파티장 연결에 실패했습니다. Firebase 설정과 인터넷 연결을 확인해 주세요.');
+  }
+}
+connectParty();
 })();
+
 </script></body></html>
